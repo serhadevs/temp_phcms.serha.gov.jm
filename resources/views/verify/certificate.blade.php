@@ -191,10 +191,17 @@
                                         {{ $applicant->permit_no ?? 'No Permit Number' }}
                                     </p>
 
+                                    {{-- <p class="mb-2">
+                                        <strong>Issued:</strong>
+                                        {{ optional($applicant->testResults)->test_date
+                                            ? \Carbon\Carbon::parse($applicant->signOffs->sign_off_date)->format('d M Y')
+                                            : 'Pending' }}
+                                    </p> --}}
+
                                     <p class="mb-2">
                                         <strong>Issued:</strong>
-                                        {{ optional($applicant->signOffs)->sign_off_date
-                                            ? \Carbon\Carbon::parse($applicant->signOffs->sign_off_date)->format('d M Y')
+                                        {{ optional($applicant->testResults)->test_date
+                                            ? \Carbon\Carbon::parse($applicant->testResults->test_date)->format('d M Y')
                                             : 'Pending' }}
                                     </p>
 
@@ -274,13 +281,15 @@
                     </strong>.
                     After successful completion, the Medical Officer of Health will review the results and, if approved,
                     officially sign off on the application. Once signed, the permit becomes an Official Food Handlers
-                    Permit in accordance with the requirements of the Public Health (Food Handling) Regulations, 1998, which mandates medical
+                    Permit in accordance with the requirements of the Public Health (Food Handling) Regulations, 1998,
+                    which mandates medical
                     clearance and certification for all persons involved in the handling and preparation of food.
                 @elseif (isset($isExpired) && $isExpired)
                     You need to make an appointment at your health department to renew your permit.
                 @else
                     The application has now been reviewed and approved by the <strong>Medical Officer of
-                        Health(MOH)</strong>. In accordance with the <strong>Public Health (Food Handling) Regulations, 1998</strong>,
+                        Health(MOH)</strong>. In accordance with the <strong>Public Health (Food Handling) Regulations,
+                        1998</strong>,
                     individuals who handle, prepare, or come into contact with food for public consumption must be
                     medically examined, certified, and officially authorized before engaging in food-handling
                     activities. With the successful completion of the required examination and medical interview, and
@@ -410,7 +419,8 @@
                                 This E-Card is issued under the Public Health (Food Handling) Regulations, 1998.
                                 Unauthorized reproduction, alteration, or fraudulent use is prohibited by law.
                             @else
-                                This is confirmation of application for a Food Handlers Permit under the Public Health (Food Handling) Regulations, 1998.
+                                This is confirmation of application for a Food Handlers Permit under the Public Health
+                                (Food Handling) Regulations, 1998.
                             @endif
 
 

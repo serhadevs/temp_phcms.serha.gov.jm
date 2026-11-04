@@ -14,9 +14,12 @@ class VerificationController extends Controller
             'permitCategory',
             'payment',
             'establishmentClinics',
-            'signOffs'
+            'signOffs',
+            'testResults'
         )->where('permit_no', $permit_no)->first();
 
+
+        dd($applicant);
         if (!$applicant) {
             return view('verify.verify', [
                 'found' => false

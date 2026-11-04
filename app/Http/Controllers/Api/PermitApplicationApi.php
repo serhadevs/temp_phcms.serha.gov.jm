@@ -352,6 +352,7 @@ class PermitApplicationApi extends Controller
             ->orWhere('establishment_clinic_id', $record->permit_application_id)
             ->firstOrFail();
 
+            //dd($applicant->testResults);
         // 🔥 ROBUST EXPIRY CALCULATION
         $isExpired = false;
         $signOff = null;
