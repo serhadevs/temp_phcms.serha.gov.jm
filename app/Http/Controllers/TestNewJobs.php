@@ -101,6 +101,8 @@ class TestNewJobs extends Controller
      */
     public function permitJob()
     {
+        set_time_limit(0);          
+        ignore_user_abort(true);
         Log::channel('systemOperations')->info('Running permit job', ['user_id' => auth()->user()->id]);
         //Get all permit applications
         $permit_applications = PermitApplication::with('permitCategory', 'payment', 'appointment.examDate.examSites', 'user', 'establishmentClinics', 'testResults', 'signOffs', 'zippedApplication')
