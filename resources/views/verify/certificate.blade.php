@@ -178,7 +178,7 @@
                                 <!-- DETAILS -->
                                 <div class="col-12 col-md-8 order-2 order-md-1">
 
-                                    <p class="mb-2"><strong>Category:</strong> Basic Foodhandlers</p>
+                                    <p class="mb-2"><strong>Category:</strong>{{ strtoupper($applicant->permitCategory?->name) ?? 'No Category' }}</p>
 
                                     <p class="mb-2">
                                         <strong>Name:</strong>
