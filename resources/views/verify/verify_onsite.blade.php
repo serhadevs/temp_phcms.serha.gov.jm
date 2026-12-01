@@ -193,6 +193,46 @@
         .section-text{
             color: grey;
         }
+
+        .loading-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 9999;
+            background: rgba(6, 11, 24, 0.75);
+            backdrop-filter: blur(4px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .loading-overlay.active {
+            display: flex;
+        }
+
+        .loading-box {
+            background: #ffffff;
+            border-radius: 16px;
+            padding: 36px 28px;
+            max-width: 380px;
+            width: 100%;
+            text-align: center;
+            box-shadow: 0 24px 50px rgba(0, 0, 0, 0.35);
+        }
+
+        .spinner {
+            width: 44px;
+            height: 44px;
+            margin: 0 auto 16px;
+            border: 4px solid #e5e7eb;
+            border-top-color: var(--button-bg);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
     </style>
 </head>
 
@@ -223,7 +263,7 @@
             </div>
         @endif
 
-        <form method="POST" action="{{ route('verify.onsite.submit') }}">
+        <form id="onsiteRetrievalForm" method="POST" action="{{ route('verify.onsite.submit') }}">
             @csrf
 
             <div class="field">
@@ -236,7 +276,7 @@
 
             <div class="field">
                 <input type="text" name="application_number" placeholder="Application Number"
-                    value="{{ old('application_number') }}" autofocus>
+                    value="{{ old('application_number') }}">
                 @error('application_number')
                     <div class="error">{{ $message }}</div>
                 @enderror
@@ -251,7 +291,7 @@
                 @enderror
             </div> --}}
 
-            <button type="submit" class="submit">Retrieve Permits</button>
+            <button type="submit" id="onsiteSubmitBtn" class="submit">Retrieve Permits</button>
         </form>
 
 
@@ -269,6 +309,43 @@
         </div>
     </div>
 
+    <div id="onsiteLoadingOverlay" class="loading-overlay" role="status" aria-live="polite" aria-label="Retrieving permits">
+        <div class="loading-box">
+            <div class="spinner"></div>
+            <h3 style="margin: 0 0 8px; font-size: 18px; color: var(--text-primary);">Retrieving Permits</h3>
+            <p style="margin: 0; font-size: 14px; color: var(--text-muted);">
+                Please wait while we locate your establishment's records...
+            </p>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const form = document.getElementById('onsiteRetrievalForm');
+            const submitBtn = document.getElementById('onsiteSubmitBtn');
+            const overlay = document.getElementById('onsiteLoadingOverlay');
+
+            if (form && overlay) {
+                form.addEventListener('submit', function() {
+                    overlay.classList.add('active');
+                    if (submitBtn) {
+                        submitBtn.disabled = true;
+                        submitBtn.textContent = 'Retrieving Permits...';
+                    }
+                });
+            }
+
+            window.addEventListener('pageshow', function(event) {
+                if (event.persisted || overlay.classList.contains('active')) {
+                    overlay.classList.remove('active');
+                    if (submitBtn) {
+                        submitBtn.disabled = false;
+                        submitBtn.textContent = 'Retrieve Permits';
+                    }
+                }
+            });
+        });
+    </script>
 </body>
 
 </html>

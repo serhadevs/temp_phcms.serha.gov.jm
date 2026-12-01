@@ -262,8 +262,6 @@
             box-shadow: 0 2px 10px rgba(0, 0, 0, 0.02);
         }
 
-
-
         @keyframes scanPulse {
             0% {
                 box-shadow: 0 0 0 rgba(0, 74, 153, 0.3);
@@ -287,6 +285,39 @@
             font-weight: 600;
             color: #004a99;
             min-height: 20px;
+        }
+
+        /* Full-Screen Permit Retrieval Loading Overlay */
+        .loading-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 9999;
+            background: rgba(6, 18, 38, 0.72);
+            backdrop-filter: blur(4px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+        }
+
+        .loading-overlay.active {
+            display: flex;
+        }
+
+        .loading-card {
+            background: #ffffff;
+            border-radius: 16px;
+            padding: 2.25rem 2rem;
+            max-width: 400px;
+            width: 100%;
+            text-align: center;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+        }
+
+        .loading-spinner {
+            width: 3rem;
+            height: 3rem;
+            color: var(--gov-primary);
         }
 
         @media (max-width: 991px) {
@@ -333,8 +364,8 @@
         </div>
     </div>
 
-
     @include('verify.partials.header')
+
     <!-- Main Content wrapper to push footer down -->
     <main class="main-content">
         <div class="container-fluid m-0 p-0">
@@ -382,7 +413,8 @@
                             {{ session('error') }}
                         </div>
                     @endif
-                    <form action="{{ route('verify.retrieval') }}" method="post">
+
+                    <form id="retrievalForm" action="{{ route('verify.retrieval') }}" method="post">
                         @csrf
 
                         <div class="form-card">
@@ -395,111 +427,108 @@
                                     retrieve your certificate.</p>
                             </div>
 
-                            <form>
-                                <!-- First & Last Name Row -->
-                                <div class="row g-3 mb-3">
-                                    <div class="col-md-6">
-                                        <label class="form-label">First Name</label>
+                            <!-- First & Last Name Row -->
+                            <div class="row g-3 mb-3">
+                                <div class="col-md-6">
+                                    <label class="form-label">First Name</label>
 
-                                        <input type="text"
-                                            class="form-control @error('firstname') is-invalid @enderror"
-                                            placeholder="Enter First Name" name="firstname"
-                                            value="{{ old('firstname') }}">
-                                    </div>
+                                    <input type="text"
+                                        class="form-control @error('firstname') is-invalid @enderror"
+                                        placeholder="Enter First Name" name="firstname"
+                                        value="{{ old('firstname') }}">
                                     @error('firstname')
                                         <div class="invalid-feedback">
                                             {{ $message }}
                                         </div>
                                     @enderror
+                                </div>
 
-                                    <div class="col-md-6">
-                                        <label class="form-label">Last Name</label>
+                                <div class="col-md-6">
+                                    <label class="form-label">Last Name</label>
 
-                                        <input type="text"
-                                            class="form-control @error('lastname') is-invalid @enderror"
-                                            placeholder="Enter Last Name" name="lastname" value="{{ old('lastname') }}">
-                                    </div>
+                                    <input type="text"
+                                        class="form-control @error('lastname') is-invalid @enderror"
+                                        placeholder="Enter Last Name" name="lastname" value="{{ old('lastname') }}">
                                     @error('lastname')
                                         <div class="invalid-feedback">
                                             {{ $message }}
                                         </div>
                                     @enderror
                                 </div>
+                            </div>
 
-                                <div class="mb-3">
-                                    <label class="form-label">Date of Birth</label>
-                                    <span class="form-text">As it appears on your official ID</span>
+                            <div class="mb-3">
+                                <label class="form-label">Date of Birth</label>
+                                <span class="form-text">As it appears on your official ID</span>
 
-                                    <input type="date"
-                                        class="form-control @error('date_of_birth') is-invalid @enderror"
-                                        name="date_of_birth" value="{{ old('date_of_birth') }}">
+                                <input type="date"
+                                    class="form-control @error('date_of_birth') is-invalid @enderror"
+                                    name="date_of_birth" value="{{ old('date_of_birth') }}">
 
-                                    @error('date_of_birth')
-                                        <div class="invalid-feedback">
-                                            {{ $message }}
-                                        </div>
-                                    @enderror
-                                </div>
-
-                                <!-- Permit Number -->
-                                <div class="mb-3">
-                                    <label class="form-label">Permit Number</label>
-                                    <span class="form-text">
-                                        Found on your payment receipt or previous permit document (e.g., KSA1234567)
-                                    </span>
-
-                                    <input type="text" class="form-control @error('permit_no') is-invalid @enderror"
-                                        placeholder="Enter your Permit Number" name="permit_no"
-                                        value="{{ old('permit_no') }}">
-
-                                    @error('permit_no')
-                                        <div class="invalid-feedback">
-                                            {{ $message }}
-                                        </div>
-                                    @enderror
-                                </div>
-
-                                <!-- OR Divider -->
-                                <div class="text-center fw-bold text-muted mb-2">
-                                    &mdash; OR &mdash;
-                                </div>
-
-                                <!-- Application Number -->
-                                <div class="mb-4">
-                                    <label class="form-label">Application Number</label>
-                                    <span class="form-text">
-                                        Found on your payment receipt (e.g., 437483)
-                                    </span>
-
-                                    <input type="text"
-                                        class="form-control @error('application_number') is-invalid @enderror"
-                                        placeholder="Enter your application number" name="application_number"
-                                        value="{{ old('application_number') }}">
-
-                                    @error('application_number')
-                                        <div class="invalid-feedback">
-                                            {{ $message }}
-                                        </div>
-                                    @enderror
-                                </div>
-
-                                <!-- Buttons -->
-                                <div class="row g-3 mt-2">
-                                    <div class="col-6">
-                                        <button type="button" class="btn btn-cancel w-100">
-                                            <i class="bi bi-x"></i> Cancel
-                                        </button>
+                                @error('date_of_birth')
+                                    <div class="invalid-feedback">
+                                        {{ $message }}
                                     </div>
-                                    <div class="col-6">
-                                        <button type="submit" class="btn btn-retrieve w-100">
-                                            <i class="bi bi-search"></i> Retrieve
-                                        </button>
+                                @enderror
+                            </div>
+
+                            <!-- Permit Number -->
+                            <div class="mb-3">
+                                <label class="form-label">Permit Number</label>
+                                <span class="form-text">
+                                    Found on your payment receipt or previous permit document (e.g., KSA1234567)
+                                </span>
+
+                                <input type="text" class="form-control @error('permit_no') is-invalid @enderror"
+                                    placeholder="Enter your Permit Number" name="permit_no"
+                                    value="{{ old('permit_no') }}">
+
+                                @error('permit_no')
+                                    <div class="invalid-feedback">
+                                        {{ $message }}
                                     </div>
+                                @enderror
+                            </div>
+
+                            <!-- OR Divider -->
+                            <div class="text-center fw-bold text-muted mb-2">
+                                &mdash; OR &mdash;
+                            </div>
+
+                            <!-- Application Number -->
+                            <div class="mb-4">
+                                <label class="form-label">Application Number</label>
+                                <span class="form-text">
+                                    Found on your payment receipt (e.g., 437483)
+                                </span>
+
+                                <input type="text"
+                                    class="form-control @error('application_number') is-invalid @enderror"
+                                    placeholder="Enter your application number" name="application_number"
+                                    value="{{ old('application_number') }}">
+
+                                @error('application_number')
+                                    <div class="invalid-feedback">
+                                        {{ $message }}
+                                    </div>
+                                @enderror
+                            </div>
+
+                            <!-- Buttons -->
+                            <div class="row g-3 mt-2">
+                                <div class="col-6">
+                                    <button type="button" class="btn btn-cancel w-100">
+                                        <i class="bi bi-x"></i> Cancel
+                                    </button>
                                 </div>
-                            </form>
+                                <div class="col-6">
+                                    <button type="submit" id="submitBtn" class="btn btn-retrieve w-100">
+                                        <i class="bi bi-search"></i> Retrieve
+                                    </button>
+                                </div>
+                            </div>
                         </div>
                     </form>
-
 
                     <div class="secure-connection-badge">
                         <span class="dot"
@@ -513,131 +542,75 @@
         </div>
     </main>
 
+    <!-- Permit Retrieval Loading Screen -->
+    <div id="permitLoadingOverlay" class="loading-overlay" role="status" aria-live="polite" aria-label="Retrieving permit">
+        <div class="loading-card">
+            <div class="spinner-border loading-spinner mb-3" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+            <h5 class="fw-bold mb-2" style="color: var(--gov-primary);">Retrieving Your Permit</h5>
+            <p id="loadingStatusText" class="text-muted small mb-0">
+                Please wait while we verify your details and locate your certificate...
+            </p>
+        </div>
+    </div>
+
     @include('verify.partials.footer')
 
     <!-- Bootstrap Bundle JS -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-</body>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const form = document.getElementById('retrievalForm');
+            const submitBtn = document.getElementById('submitBtn');
+            const overlay = document.getElementById('permitLoadingOverlay');
+            const statusText = document.getElementById('loadingStatusText');
+            const cancelBtn = document.querySelector('.btn-cancel');
 
-<script>
-    document.addEventListener("DOMContentLoaded", function() {
+            const messages = [
+                'Please wait while we verify your details and locate your certificate...',
+                'Checking Food Handlers Permit registry records...',
+                'Preparing your verified permit certificate...'
+            ];
+            let messageTimer = null;
 
-        const form = document.getElementById('retrievalForm');
-        const submitBtn = document.getElementById('submitBtn');
-        const responseMessage = document.getElementById('responseMessage');
-
-        if (!form || !submitBtn) {
-            console.error("Missing form or button IDs");
-            return;
-        }
-
-        form.addEventListener('submit', async function(e) {
-            e.preventDefault();
-
-            // UI RESET
-            submitBtn.disabled = true;
-            submitBtn.innerHTML =
-                '<span class="spinner-border spinner-border-sm"></span> Searching...';
-
-            responseMessage.className = 'alert d-none mb-4';
-            responseMessage.innerHTML = '';
-
-            try {
-
-                const response = await fetch(form.action, {
-                    method: 'POST',
-                    body: new FormData(form),
-                    headers: {
-                        'Accept': 'application/json'
-                    }
+            if (cancelBtn && form) {
+                cancelBtn.addEventListener('click', function() {
+                    form.reset();
                 });
-
-                const result = await response.json();
-
-                if (!response.ok) throw result;
-
-                const redirectUrl = result.certificate_url;
-
-                let progress = 0;
-                let stage = 0;
-
-                const stages = [
-                    "Loading biometric data...",
-                    "Connecting to IDPro Secure Platform...",
-                    "Running identity verification scan...",
-                    "Cross-checking national registry records...",
-                    "Finalizing secure certificate validation..."
-                ];
-
-                // 🔥 FORCE UI RENDER BEFORE ANIMATION
-                submitBtn.innerHTML = `
-                <div style="width:100%">
-                    <div id="scanText" class="scan-text">Initializing scan...</div>
-                    <div class="progress mt-2" style="height:6px;">
-                        <div id="scanBar" class="progress-bar progress-bar-striped progress-bar-animated"
-                             style="width:0%"></div>
-                    </div>
-                </div>
-            `;
-
-                await new Promise(requestAnimationFrame);
-
-                const scanText = document.getElementById('scanText');
-                const scanBar = document.getElementById('scanBar');
-
-                function typeText(text, cb) {
-                    let i = 0;
-                    scanText.innerHTML = "";
-
-                    const typing = setInterval(() => {
-                        scanText.innerHTML += text.charAt(i);
-                        i++;
-                        if (i === text.length) {
-                            clearInterval(typing);
-                            cb?.();
-                        }
-                    }, 25);
-                }
-
-                function runScan() {
-
-                    if (stage >= stages.length) {
-                        scanBar.style.width = "100%";
-                        scanText.innerHTML = "Verification complete. Redirecting...";
-
-                        setTimeout(() => {
-                            window.location.href = redirectUrl;
-                        }, 800);
-
-                        return;
-                    }
-
-                    typeText(stages[stage], () => {
-                        progress += 20;
-                        scanBar.style.width = progress + "%";
-                        stage++;
-
-                        setTimeout(runScan, 900);
-                    });
-                }
-
-                // START AFTER RENDER CYCLE
-                setTimeout(runScan, 200);
-
-            } catch (error) {
-
-                console.error(error);
-
-                responseMessage.className = 'alert alert-danger mb-4';
-                responseMessage.innerHTML =
-                    error.message || 'An error occurred while retrieving the permit.';
             }
 
+            if (form && overlay) {
+                form.addEventListener('submit', function() {
+                    overlay.classList.add('active');
+
+                    if (submitBtn) {
+                        submitBtn.disabled = true;
+                        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Retrieving...';
+                    }
+
+                    let step = 0;
+                    messageTimer = setInterval(function() {
+                        step = (step + 1) % messages.length;
+                        if (statusText) {
+                            statusText.textContent = messages[step];
+                        }
+                    }, 2200);
+                });
+            }
+
+            window.addEventListener('pageshow', function(event) {
+                if (event.persisted || overlay.classList.contains('active')) {
+                    if (messageTimer) clearInterval(messageTimer);
+                    overlay.classList.remove('active');
+                    if (submitBtn) {
+                        submitBtn.disabled = false;
+                        submitBtn.innerHTML = '<i class="bi bi-search"></i> Retrieve';
+                    }
+                }
+            });
         });
-
-    });
-</script>
-
-
+    </script>
+</body>
 
 </html>

@@ -18,6 +18,7 @@ Route::middleware(['api.client'])->group(function () {
     Route::post('loginapi', [Auth::class, 'login'])->middleware('throttle:10,1');
     Route::post('/login/user', [Auth::class, 'loginuser'])->middleware('throttle:10,1');
     Route::post('/forgot-password', [Auth::class, 'sendOtp'])->middleware('throttle:5,1');
+    Route::post('/forget_password', [Auth::class, 'sendOtp'])->middleware('throttle:5,1');
     Route::post('/verify-otp', [Auth::class, 'verifyOtp'])->middleware('throttle:5,1');
     Route::post('/reset-password', [Auth::class, 'resetPassword'])->middleware('throttle:5,1');
     Route::post('/auth/verify-activation-code', [Auth::class, 'verifyCode'])->middleware('throttle:5,1');
