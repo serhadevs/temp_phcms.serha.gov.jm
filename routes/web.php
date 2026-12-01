@@ -98,24 +98,31 @@ Route::get('/verify-permit/qr', [PermitApplicationApi::class, 'qrVerify']);
 
 //Onsite Sign E Card Retrieval
 Route::get('/verify-permit/company',[PermitApplicationApi::class, 'onsite']);
-Route::post('/verify-permit/company/retreive',[PermitApplicationApi::class, 'onsiteRetrievel'])->name('verify.onsite.submit');
+Route::post('/verify-permit/company/retreive',[PermitApplicationApi::class, 'onsiteRetrievel'])
+    ->middleware('throttle:5,1')
+    ->name('verify.onsite.submit');
 Route::get('/verify-permit/company/show/{onsite}', [PermitApplicationApi::class, 'onsiteShow'])
     ->name('verify.onsite.show')
     ->middleware('signed');
 Route::get('/onsite/{onsite}/permits/download', [PermitApplicationApi::class, 'downloadPermits'])
+    ->middleware(['signed', 'throttle:5,1'])
     ->name('onsite.permits.download');
-    Route::get('/verify-permit/company/download/{id}',[PermitApplicationApi::class, 'downloadCertificate'])->name('verify.onsite.download');
+Route::get('/verify-permit/company/download/{id}',[PermitApplicationApi::class, 'downloadCertificate'])
+    ->middleware(['signed', 'throttle:10,1'])
+    ->name('verify.onsite.download');
 
 
-  //Job to generate e-permits for establishments
-
-  Route::post('/onsite/{onsite}/permits/download/request', [PermitApplicationApi::class, 'requestPermitsDownload'])
+//Job to generate e-permits for establishments
+Route::post('/onsite/{onsite}/permits/download/request', [PermitApplicationApi::class, 'requestPermitsDownload'])
+    ->middleware(['signed', 'throttle:5,1'])
     ->name('permits.download.request');
 
 Route::get('/permits/download/status/{token}', [PermitApplicationApi::class, 'permitsDownloadStatus'])
+    ->middleware(['signed', 'throttle:60,1'])
     ->name('permits.download.status');
 
 Route::get('/permits/download/file/{token}', [PermitApplicationApi::class, 'permitsDownloadFile'])
+    ->middleware(['signed', 'throttle:10,1'])
     ->name('permits.download.file');
 
 //Food Establishment Licenses
@@ -140,10 +147,18 @@ Route::get('/permit/online/application/confirm', [OnlineApplicationController::c
 Route::post('/online/application/verify', [OnlineApplicationController::class, 'verifyEmail'])->name('permit.online.application.verify');
 Route::get('/permit/online/application/resend-link', [OnlineApplicationController::class, 'resendLink'])->name('permit.online.application.resend');
 Route::post("/permit/online-application", [OnlineApplicationController::class, 'store'])->name("permit.online.application.store");
-Route::get('/permit/online/application/payment/{id}', [OnlineApplicationController::class, 'payment'])->name('permit.online.application.payment');
-Route::get('/permit/online/application/payment/coupon-redeem/{id}', [OnlineApplicationController::class, 'redeemCoupon'])->name('permit.online.application.payment.coupon');
-Route::post('/permit/online/application/payment/confirm', [PaymentController::class, 'registerOnlinePayment'])->name('permit.online.application.payment.process');
-Route::get('/permit/online/application/complete/{id}', [OnlineApplicationController::class, 'completedApplication'])->name('permit.online.application.complete');
+Route::get('/permit/online/application/payment/{id}', [OnlineApplicationController::class, 'payment'])
+    ->middleware('signed')
+    ->name('permit.online.application.payment');
+Route::get('/permit/online/application/payment/coupon-redeem/{id}', [OnlineApplicationController::class, 'redeemCoupon'])
+    ->middleware('signed')
+    ->name('permit.online.application.payment.coupon');
+Route::post('/permit/online/application/payment/confirm', [PaymentController::class, 'registerOnlinePayment'])
+    ->middleware(['signed', 'throttle:5,1'])
+    ->name('permit.online.application.payment.process');
+Route::get('/permit/online/application/complete/{id}', [OnlineApplicationController::class, 'completedApplication'])
+    ->middleware('signed')
+    ->name('permit.online.application.complete');
 
 Route::post('/coupon/redeem', [CouponController::class, 'redeem'])->name('coupons.redeem');
 

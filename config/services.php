@@ -33,4 +33,11 @@ return [
         'api_key' => env('OPENAI_API_KEY'),
     ],
 
+    'payment_gateway' => [
+        'webhook_secret' => env('PAYMENT_GATEWAY_WEBHOOK_SECRET'),
+        'default_facility_id' => (int) env('ONLINE_PAYMENT_FACILITY_ID', 3),
+        'system_cashier_user_id' => (int) env('ONLINE_PAYMENT_CASHIER_USER_ID', 124),
+        'online_payment_type_id' => (int) env('ONLINE_PAYMENT_TYPE_ID', 1),
+    ],
+
 ];

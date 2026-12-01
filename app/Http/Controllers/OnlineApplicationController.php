@@ -148,7 +148,8 @@ class OnlineApplicationController extends Controller
             'confirm_trn' => 'nullable',
             'confirm_applied' => 'required',
             'confirm_granted' => 'required_if:applied_before,=,1',
-            'photo_upload' => 'nullable',
+            'photo_upload' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],
+            'signature' => ['nullable', 'string', 'max:1500000'],
             'confirm_parish' => 'required',
             'confirm_employer_parish' => 'required',
             //Student and Teacher
@@ -160,21 +161,46 @@ class OnlineApplicationController extends Controller
         $services = new Services();
         $permit_no = $services->generatePermitPermitNo();
 
-        //Image Upload
-        if ($request->file('photo_upload')) {
-            $path = $request->file('photo_upload')->storeAs('photo_uploads', $permit_no . '.' . $request->photo_upload->extension(), 'public');
+        //Image Upload — strictly validate image content & extension
+        if ($request->hasFile('photo_upload')) {
+            $uploadedPhoto = $request->file('photo_upload');
+            $imageInfo = @getimagesize($uploadedPhoto->getRealPath());
+
+            if ($imageInfo === false || !in_array($imageInfo[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG], true)) {
+                return back()->withErrors(['photo_upload' => 'The uploaded photo must be a valid JPG or PNG image.'])->withInput();
+            }
+
+            $extension = $imageInfo[2] === IMAGETYPE_PNG ? 'png' : 'jpg';
+            $path = $uploadedPhoto->storeAs('photo_uploads', $permit_no . '.' . $extension, 'public');
             $photo_upload = $path;
         } else {
             $photo_upload = "";
         }
 
-        //Upload Signature
-        if ($request->has('signature')) {
-            $signature = $request->input('signature');
-            $signatureImage = base64_decode(explode(',', $signature)[1]);
-            $signatureName = $permit_no . '_signature.png';
-            Storage::disk('public')->put('signatures/' . $signatureName, $signatureImage);
-            $form_data['signature_link'] = 'signatures/' . $signatureName;
+        //Upload Signature — validate data URI, decoded size, and actual image bytes; store on private local disk
+        $signatureLink = null;
+        if ($request->filled('signature')) {
+            $signature = (string) $request->input('signature');
+
+            if (!preg_match('/^data:image\/(png|jpeg|jpg);base64,([A-Za-z0-9+\/=\r\n]+)$/', $signature, $matches)) {
+                return back()->withErrors(['signature' => 'Invalid signature image format.'])->withInput();
+            }
+
+            $signatureImage = base64_decode($matches[2], true);
+
+            if ($signatureImage === false || strlen($signatureImage) > 1048576) {
+                return back()->withErrors(['signature' => 'Signature image is invalid or exceeds the 1 MB limit.'])->withInput();
+            }
+
+            $sigInfo = @getimagesizefromstring($signatureImage);
+            if ($sigInfo === false || !in_array($sigInfo[2], [IMAGETYPE_PNG, IMAGETYPE_JPEG], true)) {
+                return back()->withErrors(['signature' => 'Signature payload is not a valid image.'])->withInput();
+            }
+
+            $sigExt = $sigInfo[2] === IMAGETYPE_PNG ? 'png' : 'jpg';
+            $signatureName = $permit_no . '_signature.' . $sigExt;
+            Storage::disk('local')->put('signatures/' . $signatureName, $signatureImage);
+            $signatureLink = 'signatures/' . $signatureName;
         }
 
 
@@ -210,27 +236,17 @@ class OnlineApplicationController extends Controller
             'granted' => $form_info['confirm_granted'],
             'photo_upload' => $photo_upload,
             'application_date' => date("Y-m-d"),
-            'signature_link' => $form_data['signature_link']
+            'signature_link' => $signatureLink
         ]);
 
-        // if ($new_application) {
-        //     return view('temp_online.payment', compact('new_application'));
-        // }
-
         if ($new_application) {
-            $expires = time() + 3600; // Expires in 1 hour
-            $onlineUser = $request->online_id; 
-            
-            $data = "expires={$expires}&online_user={$onlineUser}";
-            $signature = hash_hmac('sha256', $data, config('app.key'));
-            
-            return redirect()->route('permit.online.application.payment', [
-                'id' => $new_application->id,
-                'expires' => $expires,
-                'online_user' => $onlineUser,
-                'signature' => $signature
-            ])->with('success', 'Application created successfully');
-            return redirect()->route('permit.online.application.payment.coupon', ['id' => $new_application->id])->with('success', 'Application created successfully');
+            $paymentUrl = URL::temporarySignedRoute(
+                'permit.online.application.payment',
+                now()->addMinutes(60),
+                ['id' => $new_application->id]
+            );
+
+            return redirect()->to($paymentUrl)->with('success', 'Application created successfully');
         }
         // } catch (Exception $e) {
         // }
@@ -239,20 +255,25 @@ class OnlineApplicationController extends Controller
     public function payment($id)
     {
         Log::channel('systemOperations')->info('Viewing online application payment page', ['id' => $id]);
-        $permit_application = PermitApplication::find($id);
-        return view('temp_online.payment', compact('permit_application'));
+        $permit_application = PermitApplication::findOrFail($id);
+        $paymentProcessUrl = URL::temporarySignedRoute(
+            'permit.online.application.payment.process',
+            now()->addMinutes(60),
+            ['application_id' => $permit_application->id]
+        );
+        return view('temp_online.payment', compact('permit_application', 'paymentProcessUrl'));
     }
 
     public function redeemCoupon($id){
         Log::channel('systemOperations')->info('Viewing online application redeem coupon page', ['id' => $id]);
-        $permit_application = PermitApplication::find($id);
+        $permit_application = PermitApplication::findOrFail($id);
         return view('temp_online.coupon', compact('permit_application'));
     }
 
     public function completedApplication($id)
     {
         Log::channel('systemOperations')->info('Viewing completed online application', ['id' => $id]);
-        $application = PermitApplication::find($id);
+        $application = PermitApplication::findOrFail($id);
         return view('temp_online.completed_application', compact('application'));
     }
 

@@ -13,29 +13,30 @@ Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
 });
 
 
-// Route for user login
+// Route for user login & account activation
 Route::middleware(['api.client'])->group(function () {
-    Route::post('loginapi', [Auth::class, 'login']);
-    Route::post('/login/user', [Auth::class, 'loginuser']);
-    Route::post('/forgot-password', [Auth::class, 'sendOtp']);
-    Route::post('/verify-otp', [Auth::class, 'verifyOtp']);
-    Route::post('/reset-password', [Auth::class, 'resetPassword']);
+    Route::post('loginapi', [Auth::class, 'login'])->middleware('throttle:10,1');
+    Route::post('/login/user', [Auth::class, 'loginuser'])->middleware('throttle:10,1');
+    Route::post('/forgot-password', [Auth::class, 'sendOtp'])->middleware('throttle:5,1');
+    Route::post('/verify-otp', [Auth::class, 'verifyOtp'])->middleware('throttle:5,1');
+    Route::post('/reset-password', [Auth::class, 'resetPassword'])->middleware('throttle:5,1');
+    Route::post('/auth/verify-activation-code', [Auth::class, 'verifyCode'])->middleware('throttle:5,1');
+    Route::post('/auth/set-password', [Auth::class, 'setPassword'])->middleware('throttle:5,1');
 });
 
-// Route::post('/forgot-password', [Auth::class, 'sendOtp']);
-// Route::post('/verify-otp', [Auth::class, 'verifyOtp']);
-// Route::post('/reset-password', [Auth::class, 'resetPassword']);
-
-Route::get('/verify-permit/{permit_no}', [PermitApplicationApi::class, 'verifyPermit'])->name('permit.verify');
-Route::post('/auth/verify-activation-code', [Auth::class, 'verifyCode']);
-Route::post('/auth/set-password', [Auth::class, 'setPassword']);
-Route::post('/generate-verification-link/{permitNo}', [PermitApplicationApi::class, 'generateLink']);
+Route::get('/verify-permit/{permit_no}', [PermitApplicationApi::class, 'verifyPermit'])
+    ->middleware('throttle:10,1')
+    ->name('permit.verify');
 
 
 // Routes that require authentication
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/applicant/{permit_no}', [PermitApplicationApi::class, 'fetchApplications']);
-    Route::get('/verify-permit/download/{id}', [PermitApplicationApi::class, 'downloadCertificate'])->name('api.download');
+    Route::get('/verify-permit/download/{id}', [PermitApplicationApi::class, 'downloadCertificate'])
+        ->middleware('throttle:10,1')
+        ->name('api.download');
+    Route::post('/generate-verification-link/{permitNo}', [PermitApplicationApi::class, 'generateLink'])
+        ->middleware('throttle:10,1');
     Route::post('/logout', [Auth::class, 'logout']);
 
     //Notifications

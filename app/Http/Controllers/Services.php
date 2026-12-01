@@ -80,7 +80,7 @@ class Services extends Controller
         return $permit_no;
     }
 
-    public function sendOUVerifyEmail($email, $signature_link, $online_user_id)
+    public function sendOUVerifyEmail(string $email, string $signature_link, int $online_user_id)
     {
         try {
             dispatch(new SendOnlineUserVerifyEmail($email, $signature_link, $online_user_id));

@@ -605,29 +605,107 @@ class PaymentController extends Controller
 
     public function registerOnlinePayment(Request $request)
     {
-        Log::channel('systemOperations')->info('Creating online payment', ['user_id' => auth()->user()->id]);
-        $new_payment = $request->validate([
-            'price_id' => 'required',
-            'application_id' => 'required',
-            'amount_paid' => 'required',
-            'total_cost' => 'required',
-            //'change_amt' => 'required|numeric|min:0',
-            // 'manual_receipt_no' => 'required_if:is_backlog,1',
-            // 'manual_receipt_date' => 'required_if:is_backlog,1',
-            'payment_type_id' => 'required',
-            'facility_id' => 'required',
-            'cashier_user_id' => 'required',
-            'application_type_id' => 'required',
-        ]);
-        $new_payment['receipt_no'] = rand(1000000, 9999999);
-        $new_payment['change_amt'] = $new_payment['amount_paid'] - $new_payment['total_cost'];
-        $receipt_number = $new_payment['receipt_no'];
-        $register_new_payment = Payments::create($new_payment);
-        $application_id = $register_new_payment->application_id;
-        //dd($application_id);
-        if ($register_new_payment) {
-            return redirect()->route('permit.online.application.complete', ['id' => $application_id]);
+        Log::channel('systemOperations')->info('Creating online payment', ['user_id' => auth()->id()]);
+
+        $webhookSecret = config('services.payment_gateway.webhook_secret');
+        if (empty($webhookSecret)) {
+            Log::channel('systemOperations')->error('Online payment gateway webhook secret is not configured');
+            return response()->json([
+                'message' => 'Online payment verification is not configured.',
+            ], 503);
         }
+
+        $providedSignature = (string) $request->header('X-Payment-Signature', '');
+        $expectedSignature = hash_hmac('sha256', $request->getContent(), (string) $webhookSecret);
+
+        if ($providedSignature === '' || !hash_equals($expectedSignature, $providedSignature)) {
+            Log::channel('systemOperations')->warning('Rejected unverified online payment confirmation', [
+                'ip' => $request->ip(),
+            ]);
+            return response()->json([
+                'message' => 'Invalid or missing payment gateway signature.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'application_id' => ['required', 'integer'],
+            'payment_reference' => ['required', 'string', 'max:120'],
+            'coupon_name' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        // If the signed URL binds a specific application_id, ensure the body matches it
+        if ($request->query('application_id') && (int) $request->query('application_id') !== (int) $validated['application_id']) {
+            return response()->json([
+                'message' => 'Application ID mismatch.',
+            ], 403);
+        }
+
+        $application = PermitApplication::findOrFail($validated['application_id']);
+
+        $alreadyPaid = Payments::where('application_type_id', 1)
+            ->where('application_id', $application->id)
+            ->whereNull('deleted_at')
+            ->exists();
+
+        if ($alreadyPaid) {
+            return response()->json([
+                'message' => 'This application has already been paid for.',
+            ], 409);
+        }
+
+        // Derive authoritative cost strictly server-side from the Prices table
+        $priceId = match ($application->permit_type) {
+            'student' => 7,
+            'teacher' => 8,
+            default => 1,
+        };
+
+        $priceRecord = Prices::find($priceId);
+        if (!$priceRecord) {
+            return response()->json([
+                'message' => 'Unable to determine authoritative application fee.',
+            ], 500);
+        }
+
+        $totalCost = (float) $priceRecord->price;
+
+        if (!empty($validated['coupon_name'])) {
+            $coupon = \App\Models\Coupons::where('coupon_name', $validated['coupon_name'])->first();
+            if ($coupon && $coupon->coupon_validity >= now()) {
+                $discount = max(0, min(100, (float) $coupon->coupon_discount));
+                $totalCost = round($totalCost * (1 - ($discount / 100)), 2);
+            }
+        }
+
+        $register_new_payment = Payments::create([
+            'price_id' => $priceRecord->id,
+            'application_id' => $application->id,
+            'application_type_id' => 1,
+            'amount_paid' => $totalCost,
+            'total_cost' => $totalCost,
+            'change_amt' => 0,
+            'payment_type_id' => config('services.payment_gateway.online_payment_type_id', 1),
+            'facility_id' => config('services.payment_gateway.default_facility_id', 3),
+            'cashier_user_id' => config('services.payment_gateway.system_cashier_user_id', 124),
+            'receipt_no' => random_int(1000000, 9999999),
+        ]);
+
+        $completedUrl = \Illuminate\Support\Facades\URL::temporarySignedRoute(
+            'permit.online.application.complete',
+            now()->addMinutes(60),
+            ['id' => $application->id]
+        );
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'status' => 'success',
+                'payment_id' => $register_new_payment->id,
+                'total_cost' => $totalCost,
+                'redirect_url' => $completedUrl,
+            ], 201);
+        }
+
+        return redirect()->to($completedUrl);
     }
 
     public function searchApplication(Request $request)

@@ -276,7 +276,7 @@
                         @endif
                     </button> --}}
                     <button type="button" id="download-permits-btn"
-                        data-request-url="{{ route('permits.download.request', $onsite->id) }}" class="sc-btn">
+                        data-request-url="{{ \Illuminate\Support\Facades\URL::temporarySignedRoute('permits.download.request', now()->addMinutes(120), ['onsite' => $onsite->id]) }}" class="sc-btn">
                         <i data-lucide="download" class="w-3.5 h-3.5"></i>
                         Download All Permits
                     </button>
@@ -522,7 +522,7 @@
 
                                 <td>
                                     @if ($permit->sign_off_status == 1)
-                                        <a href="{{ route('verify.onsite.download', ['id' => $permit->id]) }}"
+                                        <a href="{{ \Illuminate\Support\Facades\URL::temporarySignedRoute('verify.onsite.download', now()->addMinutes(120), ['id' => $permit->id]) }}"
                                             class="sc-btn" title="Download Certificate">
                                             <i data-lucide="download" class="w-3.5 h-3.5"></i>
                                         </a>

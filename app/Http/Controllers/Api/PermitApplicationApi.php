@@ -81,7 +81,7 @@ class PermitApplicationApi extends Controller
 
 
 
-    public function verifyPermit($permit_no)
+    public function verifyPermit(Request $request, $permit_no)
     {
         $permitNo = strtoupper(trim($permit_no));
 
@@ -90,13 +90,40 @@ class PermitApplicationApi extends Controller
             ->first();
 
         if (!$applicant) {
-            return [
+            return response()->json([
                 'success' => false,
                 'message' => 'No application found.',
                 'applicant' => null,
                 'token' => null,
                 'url' => null,
-            ];
+            ], 404);
+        }
+
+        // Require either a valid signed QR URL or secondary identity verification (lastname + DOB)
+        if (!$request->hasValidSignature()) {
+            $lastname = strtolower(trim((string) $request->query('lastname', '')));
+            $dob = trim((string) $request->query('date_of_birth', ''));
+            $applicantDob = $applicant->date_of_birth
+                ? Carbon::parse($applicant->date_of_birth)->toDateString()
+                : null;
+
+            $secondaryVerified = $lastname !== ''
+                && $dob !== ''
+                && hash_equals(strtolower(trim((string) $applicant->lastname)), $lastname)
+                && $applicantDob !== null
+                && hash_equals($applicantDob, $dob);
+
+            if (!$secondaryVerified) {
+                if ($request->expectsJson() || $request->is('api/*')) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Secondary verification or a valid signed link is required.',
+                    ], 403);
+                }
+
+                return redirect('/verify-permit/home')
+                    ->withErrors(['verification' => 'Please verify your details to view this permit.']);
+            }
         }
 
         DB::table('retrieval_attempts')->insert([
@@ -393,7 +420,7 @@ class PermitApplicationApi extends Controller
     }
 
 
-    public function downloadCertificate($id)
+    public function downloadCertificate(Request $request, $id)
     {
         $applicant = PermitApplication::with([
             'permitCategory',
@@ -401,11 +428,25 @@ class PermitApplicationApi extends Controller
             'testResults'
         ])->findOrFail($id);
 
+        // When accessed via authenticated mobile API, ensure OnlineUser owns this permit
+        $user = $request->user();
+        if ($user instanceof \App\Models\OnlineUser) {
+            $ownsByPermit = !empty($user->permit_no)
+                && strcasecmp((string) $user->permit_no, (string) $applicant->permit_no) === 0;
+            $ownsByEmail = !empty($user->email)
+                && !empty($applicant->email)
+                && strcasecmp((string) $user->email, (string) $applicant->email) === 0;
+
+            if (!$ownsByPermit && !$ownsByEmail) {
+                abort(403, 'You are not authorized to download this permit.');
+            }
+        }
+
         // Check if expired
         if ($applicant->signOffs && now()->gt($applicant->signOffs->expiry_date)) {
             Log::warning('Expired permit download attempted', [
                 'permit_id' => $id,
-                'ip' => request()->ip(),
+                'ip' => $request->ip(),
             ]);
             abort(403, 'Expired permits cannot be downloaded.');
         }
@@ -413,14 +454,16 @@ class PermitApplicationApi extends Controller
         $signOff = $applicant->signOffs;
 
         // Track download
-        $signOff->trackAccess(
-            'downloaded',
-            'web_portal_download',
-            request()
-        );
+        if ($signOff) {
+            $signOff->trackAccess(
+                'downloaded',
+                'web_portal_download',
+                $request
+            );
+        }
 
-        // Generate QR code
-        $qrUrl = url('/api/verify-permit/' . $applicant->permit_no);
+        // Generate signed QR code URL
+        $qrUrl = URL::signedRoute('permit.verify', ['permit_no' => $applicant->permit_no]);
         $qrImage = base64_encode(
             QrCode::format('png')
                 ->size(160)
@@ -436,14 +479,14 @@ class PermitApplicationApi extends Controller
         Log::info('Certificate downloaded', [
             'permit_id' => $applicant->id,
             'permit_no' => $applicant->permit_no,
-            'ip' => request()->ip(),
+            'ip' => $request->ip(),
         ]);
 
         return $pdf->download('Food_Handlers_Permit_' . $applicant->permit_no . '.pdf')
             ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     }
 
-    public function generateLink($permitNo)
+    public function generateLink(Request $request, $permitNo)
     {
         Log::channel('systemOperations')->info('Generating permit verification link', ['permit_no' => $permitNo]);
         $applicant = PermitApplication::with(
@@ -461,20 +504,34 @@ class PermitApplicationApi extends Controller
             return response()->json(['message' => 'Permit not found'], 404);
         }
 
-        $token = hash('sha256', Str::random(120));
+        $user = $request->user();
+        if ($user instanceof \App\Models\OnlineUser) {
+            $ownsByPermit = !empty($user->permit_no)
+                && strcasecmp((string) $user->permit_no, (string) $applicant->permit_no) === 0;
+            $ownsByEmail = !empty($user->email)
+                && !empty($applicant->email)
+                && strcasecmp((string) $user->email, (string) $applicant->email) === 0;
+
+            if (!$ownsByPermit && !$ownsByEmail) {
+                return response()->json(['message' => 'Unauthorized'], 403);
+            }
+        }
+
+        $token = bin2hex(random_bytes(32));
 
         DB::table('verification_tokens')->insert([
             'permit_application_id' => $applicant->id,
-            'token'        => $token,
-            'ip_address'   => request()->ip(),
-            'user_agent'   => request()->userAgent(),
+            'token_hash'   => hash('sha256', $token),
+            'ip_address'   => $request->ip(),
+            'user_agent'   => substr((string) $request->userAgent(), 0, 255),
             'expires_at'   => now()->addMinutes(5),
+            'used'         => false,
             'created_at'   => now(),
             'updated_at'   => now(),
         ]);
         $url = URL::temporarySignedRoute(
             'verify.certificate',
-            now()->addMinutes(10),
+            now()->addMinutes(5),
             ['token' => $token]
         );
 
@@ -1010,7 +1067,7 @@ class PermitApplicationApi extends Controller
     //     }
     // }
 
-    // Kicks off the job, returns immediately with a token to poll
+    // Kicks off the job, returns immediately with a signed URL to poll
     public function requestPermitsDownload(Request $request, int $onsite)
     {
         $download = PermitDownload::create([
@@ -1022,7 +1079,11 @@ class PermitApplicationApi extends Controller
 
         return response()->json([
             'token' => $download->token,
-            'status_url' => route('permits.download.status', $download->token),
+            'status_url' => URL::temporarySignedRoute(
+                'permits.download.status',
+                now()->addHours(2),
+                ['token' => $download->token]
+            ),
         ]);
     }
 
@@ -1035,7 +1096,11 @@ class PermitApplicationApi extends Controller
             'status' => $download->status,
             'error' => $download->error_message,
             'download_url' => $download->status === 'ready'
-                ? route('permits.download.file', $download->token)
+                ? URL::temporarySignedRoute(
+                    'permits.download.file',
+                    now()->addHours(2),
+                    ['token' => $download->token]
+                )
                 : null,
         ]);
     }
@@ -1046,6 +1111,10 @@ class PermitApplicationApi extends Controller
         $download = PermitDownload::where('token', $token)
             ->where('status', 'ready')
             ->firstOrFail();
+
+        if ($download->expires_at && now()->gt($download->expires_at)) {
+            abort(403, 'Download link has expired.');
+        }
 
         if (!Storage::exists($download->file_path)) {
             abort(404, 'File no longer available.');
@@ -1068,7 +1137,7 @@ class PermitApplicationApi extends Controller
 
     private function generateQrImage(PermitApplication $applicant): string
     {
-        $qrUrl = url('/api/verify-permit/' . $applicant->permit_no);
+        $qrUrl = URL::signedRoute('permit.verify', ['permit_no' => $applicant->permit_no]);
 
         return base64_encode(
             QrCode::format('png')

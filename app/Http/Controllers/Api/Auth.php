@@ -98,25 +98,36 @@ class Auth extends Controller
             'code' => 'required|digits:6'
         ]);
 
-        $user = OnlineUser::where('email', $request->email)
-            ->where('activation_code', $request->code)
-            ->first();
+        $user = OnlineUser::where('email', $request->email)->first();
 
-        if (!$user) {
+        if (
+            !$user
+            || $user->activated_at !== null
+            || empty($user->activation_code)
+            || !hash_equals((string) $user->activation_code, (string) $request->code)
+        ) {
             return response()->json([
                 'message' => 'Invalid code'
             ], 400);
         }
 
-        if (now()->greaterThan($user->activation_expires_at)) {
+        if (!$user->activation_expires_at || now()->greaterThan($user->activation_expires_at)) {
             return response()->json([
                 'message' => 'Code expired'
             ], 400);
         }
 
+        $activationToken = bin2hex(random_bytes(32));
+
+        $user->update([
+            'activation_token' => hash('sha256', $activationToken),
+            'activation_expires_at' => now()->addMinutes(15),
+        ]);
+
         return response()->json([
             'message' => 'Code verified',
-            'email' => $user->email
+            'email' => $user->email,
+            'activation_token' => $activationToken,
         ]);
     }
 
@@ -124,20 +135,61 @@ class Auth extends Controller
     {
         $request->validate([
             'email' => 'required|email',
-            'password' => 'required|min:6|confirmed'
+            'password' => 'required|string|min:8|confirmed',
+            'activation_token' => 'nullable|string|required_without:code',
+            'code' => 'nullable|digits:6|required_without:activation_token',
         ]);
 
-        $user = OnlineUser::where('email', $request->email)->firstOrFail();
+        $user = OnlineUser::where('email', $request->email)->first();
+
+        if (!$user) {
+            return response()->json([
+                'message' => 'Invalid activation request'
+            ], 400);
+        }
+
+        if ($user->activated_at !== null) {
+            return response()->json([
+                'message' => 'Account is already activated'
+            ], 403);
+        }
+
+        if (!$user->activation_expires_at || now()->greaterThan($user->activation_expires_at)) {
+            return response()->json([
+                'message' => 'Activation token or code has expired'
+            ], 400);
+        }
+
+        $verified = false;
+        if ($request->filled('activation_token') && !empty($user->activation_token)) {
+            $verified = hash_equals(
+                (string) $user->activation_token,
+                hash('sha256', (string) $request->activation_token)
+            );
+        } elseif ($request->filled('code') && !empty($user->activation_code)) {
+            $verified = hash_equals(
+                (string) $user->activation_code,
+                (string) $request->code
+            );
+        }
+
+        if (!$verified) {
+            return response()->json([
+                'message' => 'Invalid activation token or code'
+            ], 400);
+        }
 
         $user->update([
             'password' => Hash::make($request->password),
             'activated_at' => now(),
             'email_verified_at' => now(),
             'activation_code' => null,
+            'activation_token' => null,
             'activation_expires_at' => null,
         ]);
 
-        // create auth token for mobile login
+        // Revoke any pre-existing tokens and create fresh mobile auth token
+        $user->tokens()->delete();
         $token = $user->createToken('mobile')->plainTextToken;
         $email = $user->email;
 

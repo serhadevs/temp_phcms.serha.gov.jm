@@ -146,9 +146,11 @@ class GeneratePermitsZip implements ShouldQueue
     private function generateQrImage(PermitApplication $applicant): string
     {
         return \Illuminate\Support\Facades\Cache::rememberForever(
-            "qr_code_{$applicant->permit_no}",
+            "qr_code_signed_{$applicant->permit_no}",
             function () use ($applicant) {
-                $qrUrl = url('/api/verify-permit/' . $applicant->permit_no);
+                $qrUrl = \Illuminate\Support\Facades\URL::signedRoute('permit.verify', [
+                    'permit_no' => $applicant->permit_no,
+                ]);
                 return base64_encode(
                     \SimpleSoftwareIO\QrCode\Facades\QrCode::format('png')->size(160)->margin(1)->generate($qrUrl)
                 );

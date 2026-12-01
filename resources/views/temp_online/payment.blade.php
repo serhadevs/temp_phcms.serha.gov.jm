@@ -40,7 +40,7 @@
                     <div id="discountDisplay" class="mt-2 text-success fw-bold"></div>
 
                     <!-- Payment Form -->
-                    <form method="POST" action="{{ route('permit.online.application.payment.process') }}"
+                    <form method="POST" action="{{ $paymentProcessUrl ?? route('permit.online.application.payment.process') }}"
                         id="formPayment">
                         @csrf
                         <div class="cc-info" id="cc-info">
@@ -66,17 +66,8 @@
                             <input type="text" name="name_on_card" id = "name_on_card" class="form-control" placeholder="Full Name">
                         </div>
                         </div>
-                        
 
-                        <input type="text" hidden name = "application_id" value="{{ $permit_application->id }}">
-                        <input type="text" hidden name = "price_id" value="1">
-                        <input type="text" hidden name="amount_paid" id = "amount_paid">
-                        <input type="text" hidden name="total_cost" id = "total_cost">
-                        {{-- <input type="text" hidden name="change_amt" value="0.00"> --}}
-                        <input type="text" hidden name="facility_id" value="3">
-                        <input type="text" hidden name="cashier_user_id" value="124">
-                        <input type="text" hidden name="payment_type_id" value="1">
-                        <input type="text" hidden name="application_type_id" value="1">
+                        <input type="hidden" name="application_id" value="{{ $permit_application->id }}">
 
 
                         <!-- Order Summary -->
