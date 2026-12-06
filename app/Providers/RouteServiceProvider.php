@@ -59,5 +59,38 @@ class RouteServiceProvider extends ServiceProvider
         RateLimiter::for('api', function (Request $request) {
             return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
         });
+
+        // Named per-route limits. Each name gets its own counter, so a busy
+        // route can no longer use up the allowance of an unrelated one
+        // (unnamed "throttle:x,1" limits share one counter per domain + IP).
+        $perMinute = [
+            // Public permit / e-card verification (web)
+            'permit-verify-retrieve'      => 3,
+            'permit-verify-download'      => 3,
+            'onsite-search'               => 5,
+            'onsite-permits-download'     => 5,
+            'onsite-certificate-download' => 10,
+            'permits-download-request'    => 5,
+            'permits-download-status'     => 60,
+            'permits-download-file'       => 10,
+            'online-payment'              => 5,
+
+            // Mobile app API
+            'api-login'                   => 10,
+            'api-otp-send'                => 5,
+            'api-otp-verify'              => 5,
+            'api-password-reset'          => 5,
+            'api-activation-verify'       => 5,
+            'api-set-password'            => 5,
+            'api-permit-verify'           => 10,
+            'api-permit-download'         => 10,
+            'api-generate-link'           => 10,
+        ];
+
+        foreach ($perMinute as $name => $max) {
+            RateLimiter::for($name, function (Request $request) use ($max) {
+                return Limit::perMinute($max)->by($request->user()?->id ?: $request->ip());
+            });
+        }
     }
 }

@@ -90,39 +90,39 @@ Route::get('/verify/{permit_no}', [VerificationController::class, 'show'])
 Route::get('/verify-permit/home', [PermitApplicationApi::class, 'index']);
 Route::get('/verify-permit/data-protection', [PermitApplicationApi::class, 'dataPage'])->name('data-protection');
 Route::get('/verify-permit/terms', [PermitApplicationApi::class, 'termsPage'])->name('terms');
-Route::post('/verify-permit/retrieve',[PermitApplicationApi::class, 'retrievePermit'])->middleware('throttle:3,1')->name('verify.retrieval');
+Route::post('/verify-permit/retrieve',[PermitApplicationApi::class, 'retrievePermit'])->middleware('throttle:permit-verify-retrieve')->name('verify.retrieval');
 Route::get('/verify-permit/certificate/{token}', [PermitApplicationApi::class, 'showCertificate'])->name('verify.certificate')->middleware('signed');
-Route::get('/verify-permit/download/{id}',[PermitApplicationApi::class, 'downloadCertificate'])->name('verify.download')->middleware(['signed', 'throttle:3,1']);
+Route::get('/verify-permit/download/{id}',[PermitApplicationApi::class, 'downloadCertificate'])->name('verify.download')->middleware(['signed', 'throttle:permit-verify-download']);
 Route::get('/verify-permit/qr', [PermitApplicationApi::class, 'qrVerify']);
 
 
 //Onsite Sign E Card Retrieval
 Route::get('/verify-permit/company',[PermitApplicationApi::class, 'onsite']);
 Route::post('/verify-permit/company/retreive',[PermitApplicationApi::class, 'onsiteRetrievel'])
-    ->middleware('throttle:5,1')
+    ->middleware('throttle:onsite-search')
     ->name('verify.onsite.submit');
 Route::get('/verify-permit/company/show/{onsite}', [PermitApplicationApi::class, 'onsiteShow'])
     ->name('verify.onsite.show')
     ->middleware('signed');
 Route::get('/onsite/{onsite}/permits/download', [PermitApplicationApi::class, 'downloadPermits'])
-    ->middleware(['signed', 'throttle:5,1'])
+    ->middleware(['signed', 'throttle:onsite-permits-download'])
     ->name('onsite.permits.download');
 Route::get('/verify-permit/company/download/{id}',[PermitApplicationApi::class, 'downloadCertificate'])
-    ->middleware(['signed', 'throttle:10,1'])
+    ->middleware(['signed', 'throttle:onsite-certificate-download'])
     ->name('verify.onsite.download');
 
 
 //Job to generate e-permits for establishments
 Route::post('/onsite/{onsite}/permits/download/request', [PermitApplicationApi::class, 'requestPermitsDownload'])
-    ->middleware(['signed', 'throttle:5,1'])
+    ->middleware(['signed', 'throttle:permits-download-request'])
     ->name('permits.download.request');
 
 Route::get('/permits/download/status/{token}', [PermitApplicationApi::class, 'permitsDownloadStatus'])
-    ->middleware(['signed', 'throttle:60,1'])
+    ->middleware(['signed', 'throttle:permits-download-status'])
     ->name('permits.download.status');
 
 Route::get('/permits/download/file/{token}', [PermitApplicationApi::class, 'permitsDownloadFile'])
-    ->middleware(['signed', 'throttle:10,1'])
+    ->middleware(['signed', 'throttle:permits-download-file'])
     ->name('permits.download.file');
 
 //Food Establishment Licenses
@@ -154,7 +154,7 @@ Route::get('/permit/online/application/payment/coupon-redeem/{id}', [OnlineAppli
     ->middleware('signed')
     ->name('permit.online.application.payment.coupon');
 Route::post('/permit/online/application/payment/confirm', [PaymentController::class, 'registerOnlinePayment'])
-    ->middleware(['signed', 'throttle:5,1'])
+    ->middleware(['signed', 'throttle:online-payment'])
     ->name('permit.online.application.payment.process');
 Route::get('/permit/online/application/complete/{id}', [OnlineApplicationController::class, 'completedApplication'])
     ->middleware('signed')

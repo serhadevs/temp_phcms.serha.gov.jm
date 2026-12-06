@@ -10,9 +10,14 @@ class TrustProxies extends Middleware
     /**
      * The trusted proxies for this application.
      *
+     * Left null so the list comes from config/trustedproxy.php
+     * (TRUSTED_PROXIES in .env). Do not set '*' here: with '*' anyone who
+     * can reach the server directly can fake X-Forwarded-For, which spoofs
+     * request()->ip() in logs and bypasses the per-IP rate limits.
+     *
      * @var array<int, string>|string|null
      */
-    protected $proxies = '*';
+    protected $proxies;
 
     /**
      * The headers that should be used to detect proxies.
