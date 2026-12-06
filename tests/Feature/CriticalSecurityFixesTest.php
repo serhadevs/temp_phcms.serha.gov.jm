@@ -352,6 +352,166 @@ class CriticalSecurityFixesTest extends TestCase
         $replayResponse->assertStatus(403);
     }
 
+    public function test_set_password_rejects_wrong_code(): void
+    {
+        OnlineUser::create([
+            'email' => 'wrongcode@example.com',
+            'password' => Hash::make('OriginalPass123!'),
+            'activation_code' => '123456',
+            'activation_expires_at' => now()->addMinutes(10),
+        ]);
+
+        $this->withHeaders($this->apiClientHeaders())
+            ->postJson('/api/auth/set-password', [
+                'email' => 'wrongcode@example.com',
+                'code' => '999999',
+                'password' => 'OtherPass123!',
+                'password_confirmation' => 'OtherPass123!',
+            ])
+            ->assertStatus(400);
+
+        $user = OnlineUser::where('email', 'wrongcode@example.com')->first();
+        $this->assertTrue(Hash::check('OriginalPass123!', $user->password));
+        $this->assertNull($user->activated_at);
+        $this->assertSame(0, $user->tokens()->count());
+    }
+
+    public function test_set_password_rejects_expired_code(): void
+    {
+        OnlineUser::create([
+            'email' => 'expired@example.com',
+            'activation_code' => '123456',
+            'activation_expires_at' => now()->subMinute(),
+        ]);
+
+        $this->withHeaders($this->apiClientHeaders())
+            ->postJson('/api/auth/set-password', [
+                'email' => 'expired@example.com',
+                'code' => '123456',
+                'password' => 'StrongPass123!',
+                'password_confirmation' => 'StrongPass123!',
+            ])
+            ->assertStatus(400);
+    }
+
+    public function test_set_password_with_right_code_returns_token_and_code_cannot_be_reused(): void
+    {
+        Mail::fake();
+
+        OnlineUser::create([
+            'email' => 'direct@example.com',
+            'activation_code' => '445566',
+            'activation_expires_at' => now()->addMinutes(10),
+        ]);
+
+        $this->withHeaders($this->apiClientHeaders())
+            ->postJson('/api/auth/set-password', [
+                'email' => 'direct@example.com',
+                'code' => '445566',
+                'password' => 'StrongPass123!',
+                'password_confirmation' => 'StrongPass123!',
+            ])
+            ->assertStatus(200)
+            ->assertJsonStructure(['message', 'token']);
+
+        $user = OnlineUser::where('email', 'direct@example.com')->first();
+        $this->assertTrue(Hash::check('StrongPass123!', $user->password));
+        $this->assertNull($user->activation_code);
+
+        $this->withHeaders($this->apiClientHeaders())
+            ->postJson('/api/auth/set-password', [
+                'email' => 'direct@example.com',
+                'code' => '445566',
+                'password' => 'HijackPass123!',
+                'password_confirmation' => 'HijackPass123!',
+            ])
+            ->assertStatus(403);
+
+        $this->assertTrue(Hash::check('StrongPass123!', $user->fresh()->password));
+    }
+
+    private function createPasswordResetOtpTable(): void
+    {
+        if (!Schema::hasTable('password_reset_otps')) {
+            Schema::create('password_reset_otps', function (Blueprint $table) {
+                $table->id();
+                $table->string('email');
+                $table->string('otp');
+                $table->timestamp('expires_at')->nullable();
+                $table->timestamps();
+            });
+        }
+    }
+
+    public function test_forgot_password_answers_the_same_for_unknown_and_known_emails(): void
+    {
+        Mail::fake();
+        $this->createPasswordResetOtpTable();
+
+        OnlineUser::create([
+            'email' => 'known@example.com',
+            'password' => Hash::make('OriginalPass123!'),
+        ]);
+
+        $unknown = $this->withHeaders($this->apiClientHeaders())
+            ->postJson('/api/forgot-password', ['email' => 'nobody@example.com']);
+        $known = $this->withHeaders($this->apiClientHeaders())
+            ->postJson('/api/forgot-password', ['email' => 'known@example.com']);
+
+        $unknown->assertStatus(200);
+        $known->assertStatus(200);
+        $this->assertSame($unknown->json(), $known->json());
+        $this->assertSame(0, \App\Models\PasswordResetOtp::where('email', 'nobody@example.com')->count());
+        $this->assertSame(1, \App\Models\PasswordResetOtp::where('email', 'known@example.com')->count());
+    }
+
+    public function test_reset_password_rejects_expired_code_and_revokes_sessions_on_success(): void
+    {
+        $this->createPasswordResetOtpTable();
+
+        $user = OnlineUser::create([
+            'email' => 'reset@example.com',
+            'password' => Hash::make('OriginalPass123!'),
+        ]);
+        $user->createToken('PHCMS');
+
+        \App\Models\PasswordResetOtp::create([
+            'email' => 'reset@example.com',
+            'otp' => bcrypt('123456'),
+            'expires_at' => now()->subMinute(),
+        ]);
+
+        $this->withHeaders($this->apiClientHeaders())
+            ->postJson('/api/reset-password', [
+                'email' => 'reset@example.com',
+                'otp' => '123456',
+                'password' => 'NewPass12345!',
+                'password_confirmation' => 'NewPass12345!',
+            ])
+            ->assertStatus(400);
+        $this->assertTrue(Hash::check('OriginalPass123!', $user->fresh()->password));
+
+        \App\Models\PasswordResetOtp::where('email', 'reset@example.com')->delete();
+        \App\Models\PasswordResetOtp::create([
+            'email' => 'reset@example.com',
+            'otp' => bcrypt('654321'),
+            'expires_at' => now()->addMinutes(10),
+        ]);
+
+        $this->withHeaders($this->apiClientHeaders())
+            ->postJson('/api/reset-password', [
+                'email' => 'reset@example.com',
+                'otp' => '654321',
+                'password' => 'NewPass12345!',
+                'password_confirmation' => 'NewPass12345!',
+            ])
+            ->assertStatus(200);
+
+        $this->assertTrue(Hash::check('NewPass12345!', $user->fresh()->password));
+        $this->assertSame(0, $user->tokens()->count());
+        $this->assertSame(0, \App\Models\PasswordResetOtp::where('email', 'reset@example.com')->count());
+    }
+
     public function test_sign_off_fetch_applications_rejects_non_single_letter_lastname_bounds(): void
     {
         $staff = User::create([

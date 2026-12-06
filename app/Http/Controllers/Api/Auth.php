@@ -280,38 +280,36 @@ class Auth extends Controller
 
         $user = OnlineUser::where('email', $request->email)->first();
 
-        if (!$user) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Email not found'
-            ], 404);
-        }
+        // Only send a code to real accounts, but answer the same way either
+        // way so this endpoint can't be used to find out who has an account.
+        if ($user) {
+            PasswordResetOtp::where('email', $user->email)->delete();
 
-        PasswordResetOtp::where(
-            'email',
-            $request->email
-        )->delete();
+            $otp = random_int(100000, 999999);
 
-        $otp = random_int(100000, 999999);
+            PasswordResetOtp::create([
+                'email' => $user->email,
+                'otp' => bcrypt($otp),
+                'expires_at' => now()->addMinutes(10)
+            ]);
 
-        PasswordResetOtp::create([
-            'email' => $request->email,
-            'otp' => bcrypt($otp),
-            'expires_at' => now()->addMinutes(10)
-        ]);
-
-        Mail::raw(
-            "Your IDPro password reset code is: {$otp}",
-            function ($message) use ($request) {
-                $message
-                    ->to($request->email)
-                    ->subject('IDPro Password Reset Code');
+            try {
+                Mail::raw(
+                    "Your IDPro password reset code is: {$otp}",
+                    function ($message) use ($user) {
+                        $message
+                            ->to($user->email)
+                            ->subject('IDPro Password Reset Code');
+                    }
+                );
+            } catch (Exception $e) {
+                Log::channel('systemOperations')->error('Password reset OTP email failed', ['message' => $e->getMessage()]);
             }
-        );
+        }
 
         return response()->json([
             'success' => true,
-            'message' => 'OTP sent successfully'
+            'message' => 'If an account exists for this email, a reset code has been sent.'
         ]);
     }
 
@@ -358,8 +356,8 @@ class Auth extends Controller
     {
         $request->validate([
             'email' => 'required|email',
-            'otp' => 'required',
-            'password' => 'required|min:8|confirmed'
+            'otp' => 'required|digits:6',
+            'password' => 'required|string|min:8|confirmed'
         ]);
 
         $record = PasswordResetOtp::where(
@@ -367,30 +365,26 @@ class Auth extends Controller
             $request->email
         )->latest()->first();
 
-        if (!$record) {
+        $user = OnlineUser::where('email', $request->email)->first();
+
+        if (
+            !$record
+            || !$user
+            || \Carbon\Carbon::parse($record->expires_at)->isPast()
+            || !Hash::check((string) $request->otp, $record->otp)
+        ) {
             return response()->json([
-                'success' => false
+                'success' => false,
+                'message' => 'Invalid or expired code'
             ], 400);
         }
 
-        if (!Hash::check($request->otp, $record->otp)) {
-            return response()->json([
-                'success' => false
-            ], 400);
-        }
-
-        $user = OnlineUser::where(
-            'email',
-            $request->email
-        )->first();
-
-        $user->password = Hash::make(
-            $request->password
-        );
-
+        $user->password = Hash::make($request->password);
         $user->save();
 
-        $record->delete();
+        // The code is single use, and every existing session is signed out
+        PasswordResetOtp::where('email', $request->email)->delete();
+        $user->tokens()->delete();
 
         return response()->json([
             'success' => true,

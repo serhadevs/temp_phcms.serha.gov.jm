@@ -76,11 +76,6 @@ class RouteServiceProvider extends ServiceProvider
 
             // Mobile app API
             'api-login'                   => 10,
-            'api-otp-send'                => 5,
-            'api-otp-verify'              => 5,
-            'api-password-reset'          => 5,
-            'api-activation-verify'       => 5,
-            'api-set-password'            => 5,
             'api-permit-verify'           => 10,
             'api-permit-download'         => 10,
         ];
@@ -88,6 +83,28 @@ class RouteServiceProvider extends ServiceProvider
         foreach ($perMinute as $name => $max) {
             RateLimiter::for($name, function (Request $request) use ($max) {
                 return Limit::perMinute($max)->by($request->user()?->id ?: $request->ip());
+            });
+        }
+
+        // Activation-code and password-reset endpoints: limited per IP and
+        // per email address, so a 6-digit code can't be guessed by spreading
+        // attempts across many IPs, and one account can't be flooded.
+        $perAccount = [
+            'api-activation-verify' => 5,
+            'api-set-password'      => 5,
+            'api-otp-send'          => 5,
+            'api-otp-verify'        => 5,
+            'api-password-reset'    => 5,
+        ];
+
+        foreach ($perAccount as $name => $max) {
+            RateLimiter::for($name, function (Request $request) use ($max) {
+                $email = mb_strtolower(trim((string) $request->input('email')));
+
+                return [
+                    Limit::perMinute($max)->by('ip:' . $request->ip()),
+                    Limit::perHour(10)->by('email:' . $email),
+                ];
             });
         }
     }
