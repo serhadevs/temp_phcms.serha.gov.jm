@@ -81,8 +81,6 @@ Route::post('/login', [AuthController::class, 'login'])->name('login.post');
 // Route::post('/login', [AuthController::class, 'login'])
 //     ->middleware('throttle:authentication_attempts')
 //     ->name('login.post');
-Route::get('/check/establishment/job/{id}', [TestDownloads::class, 'checkFoodEstDownloads']);
-Route::get("/test/sanitize-data/{old_date_id}/{new_date_id}", [TestDownloads::class, 'sanitizeAppointmentsParams']);
 
 //Verification of Permits via QR Code
 Route::get('/verify/{permit_no}', [VerificationController::class, 'show'])
@@ -104,9 +102,6 @@ Route::post('/verify-permit/company/retreive',[PermitApplicationApi::class, 'ons
 Route::get('/verify-permit/company/show/{onsite}', [PermitApplicationApi::class, 'onsiteShow'])
     ->name('verify.onsite.show')
     ->middleware('signed');
-Route::get('/onsite/{onsite}/permits/download', [PermitApplicationApi::class, 'downloadPermits'])
-    ->middleware(['signed', 'throttle:onsite-permits-download'])
-    ->name('onsite.permits.download');
 Route::get('/verify-permit/company/download/{id}',[PermitApplicationApi::class, 'downloadCertificate'])
     ->middleware(['signed', 'throttle:onsite-certificate-download'])
     ->name('verify.onsite.download');
@@ -619,6 +614,8 @@ Route::group(['middleware' => ['auth', 'prevent-back-history', 'check.default.pa
 
   Route::get("/test/clear-appointments", [TestDownloads::class, 'clearAppointments']);
   Route::get("/test/sanitize-data", [TestDownloads::class, 'sanitizeAppointments']);
+  Route::get("/test/sanitize-data/{old_date_id}/{new_date_id}", [TestDownloads::class, 'sanitizeAppointmentsParams']);
+  Route::get('/check/establishment/job/{id}', [TestDownloads::class, 'checkFoodEstDownloads']);
 
   Route::post('/booked/dates', [AppointmentController::class, 'getBookedDates'])->name('get.booked.dates');
   Route::post('/exam/sites/permit-cat', [ExamDateController::class, 'getExamSite'])->name('get.exam.sites.based.on.permit.category');

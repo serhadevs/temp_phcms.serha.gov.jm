@@ -422,9 +422,54 @@ class CriticalSecurityFixesTest extends TestCase
         $this->assertStringContainsString('/verify-permit/certificate/', (string) $signedResponse->headers->get('Location'));
     }
 
-    public function test_api_generate_verification_link_requires_authentication(): void
+    public function test_api_generate_verification_link_route_is_removed(): void
     {
-        $this->postJson('/api/generate-verification-link/KSA-2026-0001')->assertStatus(401);
+        $this->postJson('/api/generate-verification-link/KSA-2026-0001')->assertStatus(404);
+    }
+
+    public function test_dead_onsite_bulk_download_route_is_removed(): void
+    {
+        $this->get('/onsite/1/permits/download')->assertStatus(404);
+    }
+
+    public function test_test_helper_routes_require_staff_login(): void
+    {
+        $this->get('/test/sanitize-data/1/2')->assertRedirect(route('login'));
+        $this->get('/check/establishment/job/1')->assertRedirect(route('login'));
+    }
+
+    public function test_onsite_search_requires_company_name_and_application_number(): void
+    {
+        $this->post('/verify-permit/company/retreive', ['company_name' => 'Acme'])
+            ->assertSessionHasErrors(['application_number']);
+
+        $this->post('/verify-permit/company/retreive', ['application_number' => '7'])
+            ->assertSessionHasErrors(['company_name']);
+    }
+
+    public function test_onsite_search_does_not_match_a_partial_company_name(): void
+    {
+        if (!Schema::hasTable('establishment_clinics')) {
+            Schema::create('establishment_clinics', function (Blueprint $table) {
+                $table->id();
+                $table->string('name')->nullable();
+                $table->timestamps();
+            });
+        }
+        \Illuminate\Support\Facades\DB::table('establishment_clinics')->insert([
+            'id' => 7,
+            'name' => 'Acme Foods Ltd',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $response = $this->post('/verify-permit/company/retreive', [
+            'company_name' => 'Acme',
+            'application_number' => '7',
+        ]);
+
+        $response->assertSessionHas('error');
+        $this->assertStringNotContainsString('/verify-permit/company/show/', (string) $response->headers->get('Location'));
     }
 
     public function test_online_application_rejects_non_image_photo_upload(): void

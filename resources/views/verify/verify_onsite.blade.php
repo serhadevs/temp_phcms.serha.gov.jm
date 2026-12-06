@@ -268,7 +268,7 @@
 
             <div class="field">
                 <input type="text" name="company_name" placeholder="Enter your company name"
-                    value="{{ old('company_name') }}" autofocus>
+                    value="{{ old('company_name') }}" required autofocus>
                 @error('company_name')
                     <div class="error">{{ $message }}</div>
                 @enderror
@@ -276,7 +276,7 @@
 
             <div class="field">
                 <input type="text" name="application_number" placeholder="Application Number"
-                    value="{{ old('application_number') }}">
+                    value="{{ old('application_number') }}" required>
                 @error('application_number')
                     <div class="error">{{ $message }}</div>
                 @enderror

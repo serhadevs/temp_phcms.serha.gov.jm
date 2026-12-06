@@ -442,8 +442,13 @@ class PermitApplicationApi extends Controller
             }
         }
 
+        // No sign-off means no certificate to issue
+        if (!$applicant->signOffs) {
+            abort(404, 'No certificate is available for this permit.');
+        }
+
         // Check if expired
-        if ($applicant->signOffs && now()->gt($applicant->signOffs->expiry_date)) {
+        if (now()->gt($applicant->signOffs->expiry_date)) {
             Log::warning('Expired permit download attempted', [
                 'permit_id' => $id,
                 'ip' => $request->ip(),
@@ -653,35 +658,26 @@ class PermitApplicationApi extends Controller
 
     public function onsiteRetrievel(Request $request)
     {
+        // Both fields are required, and both must match the same record:
+        // the application number exactly, and the full company name
+        // (ignoring case and surrounding spaces), never a fragment.
         $validated = $request->validate([
-            'company_name' => 'nullable|string|max:255',
-            'application_number' => 'nullable|string|max:50',
-            // 'email_address' => 'nullable|email|max:255',
+            'company_name' => 'required|string|max:255',
+            'application_number' => 'required|string|max:50',
         ]);
 
-        // Require at least one search field to avoid unbounded/empty queries
-        if (empty(array_filter($validated))) {
-            return back()->with('error', 'Please provide the name of your company and the application number.');
-        }
+        $companyName = mb_strtolower(trim($validated['company_name']));
+        $applicationNumber = trim($validated['application_number']);
 
         $onsite = EstablishmentClinics::with('permits', 'signOff')
-            ->when(
-                $validated['application_number'] ?? null,
-                fn($query, $value) => $query->where('id', $value)
-            )
-            ->when(
-                $validated['company_name'] ?? null,
-                fn($query, $value) => $query->where('name', 'like', "%{$value}%")
-            )
-            // ->when(
-            //     $validated['email_address'] ?? null,
-            //     fn($query, $value) => $query->where('email_address', $value)
-            // )
-            // ->where('sign_off_status', 1) // uncomment if this filter should always apply
+            ->where('id', $applicationNumber)
+            ->whereRaw('LOWER(TRIM(name)) = ?', [$companyName])
             ->first();
 
         if (!$onsite) {
-            return back()->with('error', 'We did not find a record matching that application number');
+            return back()
+                ->withInput()
+                ->with('error', 'We did not find a record matching that company name and application number.');
         }
 
 

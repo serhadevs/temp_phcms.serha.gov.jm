@@ -36,8 +36,6 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/verify-permit/download/{id}', [PermitApplicationApi::class, 'downloadCertificate'])
         ->middleware('throttle:api-permit-download')
         ->name('api.download');
-    Route::post('/generate-verification-link/{permitNo}', [PermitApplicationApi::class, 'generateLink'])
-        ->middleware('throttle:api-generate-link');
     Route::post('/logout', [Auth::class, 'logout']);
 
     //Notifications

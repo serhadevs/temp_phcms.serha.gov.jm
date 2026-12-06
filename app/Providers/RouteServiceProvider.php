@@ -68,7 +68,6 @@ class RouteServiceProvider extends ServiceProvider
             'permit-verify-retrieve'      => 3,
             'permit-verify-download'      => 3,
             'onsite-search'               => 5,
-            'onsite-permits-download'     => 5,
             'onsite-certificate-download' => 10,
             'permits-download-request'    => 5,
             'permits-download-status'     => 60,
@@ -84,7 +83,6 @@ class RouteServiceProvider extends ServiceProvider
             'api-set-password'            => 5,
             'api-permit-verify'           => 10,
             'api-permit-download'         => 10,
-            'api-generate-link'           => 10,
         ];
 
         foreach ($perMinute as $name => $max) {
